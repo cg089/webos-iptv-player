@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Entpacktes nodejs-mobile (bin/<abi>/libnode.so und include/node), siehe android/README.md
+def nodeDir = (findProperty('nodejsMobileDir') ?: System.getenv('NODEJS_MOBILE_DIR'))
+if (!nodeDir) throw new GradleException('nodejsMobileDir fehlt (siehe android/README.md)')
+nodeDir = nodeDir.replace('\\', '/')
+
+// Oberflaeche und Dienst kommen unveraendert aus dem Projekt
+def genAssets = layout.buildDirectory.dir('generated/iptvAssets')
+def copyWeb = tasks.register('copyWebAssets', Sync) {
+    into genAssets
+    from('../../app') {
+        into 'ui'
+        exclude 'appinfo.json', '*.png'
+        filteringCharset = 'UTF-8'
+        filesMatching('index.html') {
+            filter { String line ->
+                // initial-scale=1 wuerde auf Fire TV (Dichte 2) doppelt vergroessern
+                line = line.replace(', initial-scale=1', '')
+                if (line.contains('<script src="js/app.js">')) return '<script src="js/android.js"></script>\n' + line
+                if (line.contains('</head>')) return '<link rel="stylesheet" href="css/android.css">\n' + line
+                return line
+            }
+        }
+    }
+    from('../../service') { into 'service'; exclude 'service.js', 'services.json', 'autostart.sh', 'data/**' }
+    from('src/main/shim') { into 'ui' }
+}
+
+android {
+    namespace 'org.iptvplayer.app'
+    compileSdk 34
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'org.iptvplayer.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.3.0'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments "-DNODE_DIR=${nodeDir}", '-DANDROID_STL=c++_shared'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+            // Windows: bei langen Projektpfaden ein kurzes Verzeichnis angeben (-PcxxDir=C:/t/cxx)
+            if (findProperty('cxxDir')) buildStagingDirectory = findProperty('cxxDir')
+        }
+    }
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ["${nodeDir}/bin"]
+            assets.srcDirs = [genAssets.get().asFile]
+        }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true; excludes += 'lib/x86_64/**' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
+
+tasks.named('preBuild') { dependsOn copyWeb }
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+}

@@ -1,0 +1,8 @@
+/* Hinter der WebView liegt der native Player: im Wiedergabebild muss die Seite durchsichtig sein. */
+html, body { background: transparent; }
+#screenLoading, #screenMessage, #screenSearch, #screenBrowse:not(.vu) { background: #0d1117; }
+#screenPlayer, #video { background: transparent; }
+#androidMenu { position: absolute; right: 60px; bottom: 90px; width: 560px; padding: 12px; z-index: 50;
+  background: #131a24; border: 2px solid #5b92ff; border-radius: 14px; font-size: 34px; }
+#androidMenu div { padding: 16px 24px; border-radius: 8px; }
+#androidMenu div.focus { background: #2a6df4; color: #fff; }
